@@ -1320,6 +1320,7 @@ private fun LiveIconButton(
 ) {
     Box(
         Modifier
+            .tvFocusRing(RoundedCornerShape(10.dp), width = 2.dp)
             .size(40.dp)
             .background(Color(0x99202429), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,

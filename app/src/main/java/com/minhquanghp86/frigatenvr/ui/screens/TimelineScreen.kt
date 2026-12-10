@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +86,8 @@ import com.minhquanghp86.frigatenvr.ui.SectionTitle
 import com.minhquanghp86.frigatenvr.ui.TimelineViewModel
 import com.minhquanghp86.frigatenvr.ui.VideoPlayer
 import com.minhquanghp86.frigatenvr.ui.rememberRepo
+import com.minhquanghp86.frigatenvr.ui.rememberIsTv
+import com.minhquanghp86.frigatenvr.ui.tvFocusRing
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -110,6 +118,7 @@ fun TimelineScreen(
     val playing by vm.playing.collectAsState()
 
     val repo = rememberRepo()
+    val isTv = rememberIsTv()
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val stripScroll = rememberScrollState()
@@ -430,11 +439,20 @@ fun TimelineScreen(
                 Spacer(Modifier.height(10.dp))
 
                 Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .aspectRatio(16f / 9f)
-                        .background(Color.Black),
+                    // TV: video co giãn theo phần còn lại để timeline luôn hiện; điện thoại giữ 16:9.
+                    if (isTv) {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .weight(1f)
+                            .background(Color.Black)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .aspectRatio(16f / 9f)
+                            .background(Color.Black)
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     val stream = playing
@@ -483,7 +501,8 @@ fun TimelineScreen(
                     }
                     if (stream == null) {
                         Text(
-                            "Chạm vào timeline bên dưới để xem",
+                            if (isTv) "Dùng ◀ ▶ chọn thời điểm · OK để phát"
+                            else "Chạm vào timeline bên dưới để xem",
                             color = IOSSecondaryLabel,
                             fontSize = 13.sp,
                         )
@@ -557,6 +576,43 @@ fun TimelineScreen(
                             .width((24 * HOUR_DP).dp)
                             .height(104.dp)
                             .heightIn(min = 40.dp)
+                            .then(
+                                if (isTv) {
+                                    Modifier
+                                        .tvFocusRing(RoundedCornerShape(12.dp), width = 2.dp)
+                                        .focusable()
+                                        .onKeyEvent { e ->
+                                            if (e.type != KeyEventType.KeyDown) {
+                                                return@onKeyEvent false
+                                            }
+                                            val max = selectedDay?.let { maxMinutesFor(it) } ?: 1440f
+                                            when (e.key) {
+                                                Key.DirectionLeft -> {
+                                                    minutes = (minutes - 5f)
+                                                        .coerceIn(0f, max)
+                                                    previewMinutes = minutes
+                                                    true
+                                                }
+
+                                                Key.DirectionRight -> {
+                                                    minutes = (minutes + 5f)
+                                                        .coerceIn(0f, max)
+                                                    previewMinutes = minutes
+                                                    true
+                                                }
+
+                                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                                    playAt(minutes)
+                                                    true
+                                                }
+
+                                                else -> false
+                                            }
+                                        }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .pointerInput(day) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)

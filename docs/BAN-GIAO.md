@@ -1116,7 +1116,19 @@ armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minS
 
 **Phát hành**: v2.0.7.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.7**, xem mục 4ba)
+## 4bb. Cập nhật 10/12/2026 — Timeline dùng được bằng remote trên TV (v2.0.8)
+
+- Trên TV, khung video 16:9 full-width chiếm hết 1080p nên timeline bị đẩy khỏi màn hình.
+  Sửa: TV dùng `weight(1f)` cho video, timeline + preview luôn hiện; điện thoại giữ 16:9.
+- Timeline nhận phím: **◀ ▶** tua ±5 phút (hiện ảnh xem trước), **OK** phát tại mốc đó.
+  Có viền focus để biết timeline đang được chọn.
+- Thêm viền focus cho nút trên thanh live (back, sự kiện, cast, PiP, fullscreen, cài đặt)
+  để remote thấy đang chọn nút nào.
+- Đổi hướng dẫn trên TV thành “Dùng ◀ ▶ chọn thời điểm · OK để phát”.
+
+**Phát hành**: v2.0.8.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.8**, xem mục 4bb)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.
