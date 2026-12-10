@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.minhquanghp86.frigatenvr"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.4"
@@ -83,6 +83,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // java.time (LocalDate/Instant/DateTimeFormatter) chỉ có từ API 26 —
+        // bật desugaring để chạy được trên Android 6/7 (API 23-25).
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
 
@@ -135,6 +138,8 @@ dependencies {
     implementation("io.github.webrtc-sdk:android:137.7151.05")
     // Google Cast: phát live lên TV/Chromecast trong LAN (Frigate API không có endpoint cast).
     implementation("com.google.android.gms:play-services-cast-framework:21.4.0")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     testImplementation("junit:junit:4.13.2")
 }

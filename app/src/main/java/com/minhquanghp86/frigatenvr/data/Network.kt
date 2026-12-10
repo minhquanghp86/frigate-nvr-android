@@ -322,6 +322,44 @@ class AuthInterceptor(
     }
 }
 
+/**
+ * Root CA công khai bổ sung. Android 6/7 (API 23-25) không có ISRG Root X1 của
+ * Let's Encrypt trong trust store hệ thống, nên các server HTTPS công khai
+ * (vd demo.frigate.video) báo "Trust anchor for certification path not found".
+ * Đây là chứng chỉ công khai, không phải bí mật.
+ */
+private const val ISRG_ROOT_X1_PEM = """-----BEGIN CERTIFICATE-----
+MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
+TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
+cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
+WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
+ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
+MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
+h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+
+0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U
+A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW
+T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH
+B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC
+B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv
+KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn
+OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn
+jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw
+qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI
+rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV
+HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq
+hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
+ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
+3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
+NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
+ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
+TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
+jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
+oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
+4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
+mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
+emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+-----END CERTIFICATE-----"""
+
 object FrigateNet {
 
     val json = Json {
@@ -433,10 +471,68 @@ object FrigateNet {
         }
     }
 
-    private fun defaultTrustManager(): X509TrustManager {
+    private fun systemTrustManager(): X509TrustManager {
         val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         factory.init(null as java.security.KeyStore?)
         return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
+    }
+
+    /** Trust manager chỉ chứa các root CA bổ sung (nếu parse được). */
+    private fun bundledRootTrustManager(): X509TrustManager? = runCatching {
+        val factory = java.security.cert.CertificateFactory.getInstance("X.509")
+        val cert = factory.generateCertificate(
+            ISRG_ROOT_X1_PEM.byteInputStream(),
+        ) as X509Certificate
+        val store = java.security.KeyStore.getInstance(
+            java.security.KeyStore.getDefaultType(),
+        ).apply {
+            load(null, null)
+            setCertificateEntry("isrg-root-x1", cert)
+        }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(store)
+        tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+    }.getOrNull()
+
+    private fun combinedTrustManager(vararg managers: X509TrustManager): X509TrustManager {
+        val all = managers.toList()
+        return object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                var last: CertificateException? = null
+                for (tm in all) {
+                    try {
+                        tm.checkClientTrusted(chain, authType)
+                        return
+                    } catch (e: CertificateException) {
+                        last = e
+                    }
+                }
+                throw last ?: CertificateException("Không có trust manager nào chấp nhận cert.")
+            }
+
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                var last: CertificateException? = null
+                for (tm in all) {
+                    try {
+                        tm.checkServerTrusted(chain, authType)
+                        return
+                    } catch (e: CertificateException) {
+                        last = e
+                    }
+                }
+                throw last ?: CertificateException("Không có trust manager nào chấp nhận cert.")
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> =
+                all.flatMap { it.acceptedIssuers.toList() }.toTypedArray()
+        }
+    }
+
+    /** Trust hệ thống + các root CA bổ sung cho Android cũ. */
+    private fun defaultTrustManager(): X509TrustManager {
+        val system = systemTrustManager()
+        val extra = bundledRootTrustManager() ?: return system
+        return combinedTrustManager(system, extra)
     }
 
     /**
@@ -555,6 +651,13 @@ object FrigateNet {
                     false
                 }
             }
+        } else {
+            // Trust hệ thống + ISRG Root X1 (Android 6/7 thiếu root này).
+            val tm = defaultTrustManager()
+            val sslContext = SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<TrustManager>(tm), null)
+            }
+            builder.sslSocketFactory(sslContext.socketFactory, tm)
         }
 
         if (com.minhquanghp86.frigatenvr.BuildConfig.DEBUG) {

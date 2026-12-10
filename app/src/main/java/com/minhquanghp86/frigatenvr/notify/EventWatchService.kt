@@ -30,6 +30,8 @@ object Notify {
     const val FOREGROUND_ID = 1001
 
     fun ensureChannels(context: Context) {
+        // NotificationChannel chỉ có từ API 26; Android 6/7 dùng thông báo cũ.
+        if (android.os.Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(

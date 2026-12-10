@@ -865,10 +865,21 @@ fun CameraLiveScreen(
         }
     }
 
-    val streamUrl = when (mode) {
-        LiveMode.MJPEG, LiveMode.WEBRTC, LiveMode.AUTO -> null
-        LiveMode.HLS -> repo.go2rtcHls(streamName)
-        LiveMode.MP4 -> repo.go2rtcMp4(streamName)
+    // HLS/MP4 đi qua go2rtc (:1984) — chỉ dùng được trong LAN. Với server công khai
+    // (vd demo.frigate.video) hàm này ném lỗi; bắt lại để không crash lúc compose.
+    val streamUrl = remember(mode, streamName) {
+        runCatching {
+            when (mode) {
+                LiveMode.HLS -> repo.go2rtcHls(streamName)
+                LiveMode.MP4 -> repo.go2rtcMp4(streamName)
+                else -> null
+            }
+        }.getOrNull()
+    }
+    val streamError = if (streamUrl == null && (mode == LiveMode.HLS || mode == LiveMode.MP4)) {
+        "Chế độ HLS/MP4 cần go2rtc trong LAN (:1984). Với server công khai hãy chọn WebRTC hoặc MJPEG."
+    } else {
+        null
     }
 
     Column(modifier.fillMaxSize().background(Color.Black)) {
@@ -955,6 +966,16 @@ fun CameraLiveScreen(
                             )
                         }
                     }
+                }
+
+                if (streamError != null) {
+                    Text(
+                        streamError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(24.dp),
+                    )
                 }
 
                 if (error != null && mode == LiveMode.MJPEG) {
