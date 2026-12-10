@@ -38,10 +38,32 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         Notify.ensureChannels(this)
         handleIntent(intent)
-        setContent {
-            FrigateTheme {
-                AppRoot()
+        val content = androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                FrigateTheme {
+                    AppRoot()
+                }
             }
+        }
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            // Android 6/7 + Compose 1.7: khi có dịch vụ trợ năng đang bật, event
+            // TYPE_VIEW_TEXT_CHANGED bị recycle 2 lần -> IllegalStateException
+            // "Already in the pool!" ngay khi nhập liệu. Chặn event a11y của app
+            // trên máy cũ (TV box) để không crash; app không cần trợ năng.
+            val root = object : android.widget.FrameLayout(this) {
+                override fun requestSendAccessibilityEvent(
+                    child: android.view.View,
+                    event: android.view.accessibility.AccessibilityEvent,
+                ): Boolean = true
+            }
+            root.addView(
+                content,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setContentView(root)
+        } else {
+            setContentView(content)
         }
     }
 

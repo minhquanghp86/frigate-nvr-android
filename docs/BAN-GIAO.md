@@ -1048,7 +1048,54 @@ armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minS
 
 **Phát hành**: v2.0.5.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.5**, xem mục 4ay)
+## 4az. Cập nhật 10/12/2026 — sửa login TLS 1.3, crash accessibility, âm thanh live (v2.0.6)
+
+**Người dùng báo trên TV box (release v2.0.5, Android 6.0.1)**
+1. Nhập đúng tài khoản vẫn báo “Không kết nối được https://192.168.10.2:8971”.
+2. App crash sau ~30 giây, thường lúc đang nhập tài khoản.
+
+### 4az.1 Login: Frigate chỉ bật TLS 1.3, Android 6 không có TLS 1.3
+- `docker exec ... cat /usr/local/nginx/conf/listen.conf` cho thấy `ssl_protocols TLSv1.3;`
+  (Mozilla “modern”). `openssl s_client -tls1_2` bị alert protocol version; chỉ `-tls1_3` thành công.
+- Android 6.0.1 (API 23) **không hỗ trợ TLS 1.3** → mọi handshake tới 8971 đều “Handshake failed”,
+  bất kể tài khoản và checkbox tin cert.
+- **Sửa**: thêm `org.conscrypt:conscrypt-android:2.5.2`, chèn provider khi `SDK_INT < 29`
+  (`FrigateApp.onCreate`). Sau đó handshake thành công (lỗi chuyển từ “Handshake failed” sang
+  “Trust anchor … not found”).
+- **UX**: nếu login lỗi chứng chỉ mà chưa bật tin cert, app hiện dialog
+  **“Chứng chỉ HTTPS chưa được tin”** → “Tin và kết nối” (bật trust + đăng nhập lại, TOFU ghim fingerprint).
+- Đã xác minh trên box: bật tin cert + tài khoản trống → Frigate trả `401` (đúng), người dùng đã đăng nhập OK.
+
+### 4az.2 Crash ~30 s khi nhập liệu: Compose + accessibility trên Android 6/7
+- Log: `java.lang.IllegalStateException: Already in the pool!` tại
+  `AccessibilityEvent.recycle` ← `AccessibilityManager.sendAccessibilityEvent`
+  ← `AndroidComposeViewAccessibilityDelegateCompat.sendSemanticsPropertyChangeEvents`.
+- Nguyên nhân: Compose 1.7 gửi `TYPE_VIEW_TEXT_CHANGED`; trên Android 6/7, `AccessibilityManager`
+  recycle event, Compose dùng lại cùng instance cho event thứ hai → recycle lần 2. Chỉ xảy ra khi
+  **có accessibility service đang bật** (box đang bật Trợ năng của MQTV).
+- **Sửa**: trên `SDK_INT < 26`, bọc `ComposeView` trong `FrameLayout` override
+  `requestSendAccessibilityEvent` trả `true` (chặn event a11y của app, không crash). Đánh đổi:
+  TalkBack không dùng được trong FriCam trên Android 6/7 — chấp nhận với app xem camera.
+- Đã test: gõ liên tục 20 lần + chờ 40 s, không còn crash.
+
+### 4az.3 Âm thanh live (điện thoại)
+- MJPEG không có audio (đúng thiết kế). WebRTC dùng go2rtc; camera Dahua/EZVIZ chỉ có AAC/PCMA.
+- Kiểm chứng bằng WebRTC client thật (aiortc) tới `go2rtc :1984`:
+  `dahua1`/`ezviz`/`p4_panel` đều trả `m=audio … a=inactive` → 0 frame audio.
+  Thêm nguồn `ffmpeg:dahua1#audio=opus` → nhận **421 frame audio Opus 48 kHz** + video.
+- **Sửa phía app**: thêm `MODIFY_AUDIO_SETTINGS`, bật loa ngoài khi xem (WebRTC mặc định
+  MODE_IN_COMMUNICATION), chip “Nguồn không có âm thanh (WebRTC cần Opus)” khi audio inactive.
+- **Sửa phía server** (khuyến nghị, xem README mục 7b): thêm nguồn `ffmpeg:<stream>#audio=opus`
+  vào `go2rtc.streams`, giữ nguồn gốc cho HLS/MP4 (AAC).
+
+### 4az.4 TV UX + fallback
+- Ẩn HLS/MP4 khỏi dropdown khi server công khai (không có go2rtc LAN) thay vì báo lỗi.
+- AUTO: nếu WebRTC không có khung đầu sau 10 s → tự chuyển MJPEG (box Android 6/mạng chặn UDP).
+- Đã test cài/mở app, đăng nhập demo, xem MJPEG, phát clip trên TX5.
+
+**Phát hành**: v2.0.6.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.6**, xem mục 4az)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.

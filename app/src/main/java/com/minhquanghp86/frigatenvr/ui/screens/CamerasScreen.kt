@@ -709,6 +709,22 @@ fun CameraLiveScreen(
     val mode = runCatching { LiveMode.valueOf(modeName) }.getOrDefault(LiveMode.AUTO)
     val notifyOnForCamera = notifySet.isEmpty() || camera in notifySet
 
+    // HLS/MP4 đi qua go2rtc :1984 — server công khai (vd demo) không có.
+    val lanModesAvailable = remember(camera) { runCatching { repo.go2rtcBase() }.isSuccess }
+    LaunchedEffect(lanModesAvailable) {
+        if (!lanModesAvailable &&
+            (modeName == LiveMode.HLS.name || modeName == LiveMode.MP4.name)
+        ) {
+            modeName = LiveMode.AUTO.name
+        }
+    }
+    // Box Android 6 / mạng chặn UDP: WebRTC không có khung đầu -> tự lùi MJPEG.
+    LaunchedEffect(modeName, webrtcReady, reloadKey) {
+        if (modeName != LiveMode.AUTO.name || webrtcReady) return@LaunchedEffect
+        delay(10_000)
+        if (!webrtcReady) modeName = LiveMode.MJPEG.name
+    }
+
     fun applyFullscreen(on: Boolean) {
         immersive = on
         chromeVisible = true
@@ -1240,7 +1256,11 @@ fun CameraLiveScreen(
                 DropdownField(
                     label = "Luồng",
                     value = mode.label,
-                    options = LiveMode.values().map { it.name to it.label },
+                    options = LiveMode.values()
+                        .filter {
+                            lanModesAvailable || (it != LiveMode.HLS && it != LiveMode.MP4)
+                        }
+                        .map { it.name to it.label },
                     onSelect = { modeName = it },
                 )
                 if (mode == LiveMode.MJPEG) {

@@ -3,6 +3,7 @@ package com.minhquanghp86.frigatenvr.data
 import okhttp3.Interceptor
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
@@ -378,7 +379,10 @@ object FrigateNet {
 
     /**
      * Lấy thông tin cert HTTPS của server (chỉ để hiển thị/TOFU trước khi đăng nhập).
-     * Dùng trust-all riêng cho bước dò cert; KHÔNG dùng cho request dữ liệu.
+     * Dùng OkHttp + trust-all cho bước dò cert; KHÔNG dùng cho request dữ liệu.
+     *
+     * Không dùng SSLSocket thô: trên Android 6/7 handshake thô tới Frigate hay hỏng
+     * ("Handshake failed") do thiếu cấu hình protocol/SNI, trong khi OkHttp kết nối được.
      */
     fun inspectCertificate(baseUrl: String, timeoutMs: Int = 5_000): CertInfo? {
         val url = baseUrl.trim().toHttpUrlOrNull() ?: return null
@@ -392,19 +396,26 @@ object FrigateNet {
             val ctx = SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf<TrustManager>(trustAll), java.security.SecureRandom())
             }
-            val socket = ctx.socketFactory.createSocket() as javax.net.ssl.SSLSocket
-            socket.connect(java.net.InetSocketAddress(url.host, url.port), timeoutMs)
-            socket.soTimeout = timeoutMs
-            socket.startHandshake()
-            val cert = socket.session.peerCertificates.firstOrNull() as? X509Certificate
-            socket.close()
-            cert?.let { c ->
+            val probe = OkHttpClient.Builder()
+                .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .sslSocketFactory(ctx.socketFactory, trustAll)
+                .hostnameVerifier { _, _ -> true }
+                .build()
+            val request = Request.Builder()
+                .url(baseUrl.trimEnd('/') + "/api/version")
+                .head()
+                .build()
+            probe.newCall(request).execute().use { resp ->
+                val cert = resp.handshake?.peerCertificates?.firstOrNull() as? X509Certificate
+                cert?.let { c ->
                 CertInfo(
                     fingerprint = sha256Hex(c),
                     organization = organizationOf(c),
                     commonName = commonNameOf(c),
-                    selfSigned = isSelfSigned(c),
-                )
+                        selfSigned = isSelfSigned(c),
+                    )
+                }
             }
         } catch (_: Exception) {
             null

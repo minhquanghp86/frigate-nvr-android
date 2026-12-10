@@ -1,6 +1,7 @@
 package com.minhquanghp86.frigatenvr.ui
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -104,6 +105,8 @@ fun WebRtcLiveView(
     var videoAspect by remember(endpoint) { mutableStateOf<Float?>(null) }
     var statsText by remember(endpoint) { mutableStateOf("") }
     var firstFrameSeen by remember(endpoint) { mutableStateOf(false) }
+    // go2rtc trả m=audio "inactive" khi nguồn không có Opus -> báo cho người dùng.
+    var audioActive by remember(endpoint) { mutableStateOf(true) }
 
     val eglBase = remember { EglBase.create() }
     val renderer = remember {
@@ -140,6 +143,18 @@ fun WebRtcLiveView(
         }
     }
 
+    val audioManager = remember {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    val speakerBefore = remember { audioManager?.isSpeakerphoneOn ?: false }
+    fun routeAudioToSpeaker() {
+        // WebRTC mặc định dùng MODE_IN_COMMUNICATION -> trên điện thoại dễ ra loa tai.
+        runCatching { audioManager?.isSpeakerphoneOn = true }
+    }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { audioManager?.isSpeakerphoneOn = speakerBefore } }
+    }
+
     DisposableEffect(endpoint) {
         onDispose {
             runCatching { pcHolder[0]?.close() }
@@ -159,6 +174,7 @@ fun WebRtcLiveView(
 
     LaunchedEffect(muted) {
         pcHolder[0]?.setAudioPlayout(!muted)
+        if (!muted) routeAudioToSpeaker()
     }
 
     LaunchedEffect(endpoint, showStats) {
@@ -236,6 +252,13 @@ fun WebRtcLiveView(
                         PeerConnection.PeerConnectionState.CONNECTED -> {
                             showOverlay = false
                             status = "WebRTC đã kết nối"
+                            val activePc = pcHolder[0]
+                            audioActive = activePc?.transceivers?.any { tc ->
+                                tc.receiver.track()?.kind() == "audio" &&
+                                    tc.currentDirection !=
+                                    RtpTransceiver.RtpTransceiverDirection.INACTIVE
+                            } == true
+                            if (!muted) routeAudioToSpeaker()
                         }
 
                         PeerConnection.PeerConnectionState.FAILED,
@@ -272,6 +295,10 @@ fun WebRtcLiveView(
 
             val answer = withContext(Dispatchers.IO) { postOffer(client, endpoint, offer.description) }
             pc.setRemoteDescriptionAwait(SessionDescription(SessionDescription.Type.ANSWER, answer))
+            // Nguồn AAC/PCMA không được go2rtc chuyển Opus -> audio "inactive".
+            val audioIdx = answer.indexOf("m=audio")
+            audioActive = audioIdx >= 0 &&
+                answer.substring(audioIdx).lineSequence().none { it.trim() == "a=inactive" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -293,6 +320,19 @@ fun WebRtcLiveView(
                 else -> Modifier.fillMaxSize()
             },
         )
+
+        if (!muted && !audioActive && !showOverlay) {
+            Text(
+                "Nguồn không có âm thanh (WebRTC cần Opus)",
+                color = Color.White,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .background(Color(0xAA111111), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
 
         if (showStats && statsText.isNotEmpty()) {
             Text(

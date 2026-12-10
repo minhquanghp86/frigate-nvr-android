@@ -354,6 +354,13 @@ class FrigateRepository(
                     LoginOutcome()
                 }
             }
+        } catch (e: javax.net.ssl.SSLException) {
+            LoginOutcome(
+                "Không kết nối được $base: lỗi chứng chỉ HTTPS (${e.message ?: "handshake"}). " +
+                    "Nếu server dùng chứng chỉ tự ký, hãy bật “Tin chứng chỉ tự ký” " +
+                    "hoặc bấm Đăng nhập lại để app hỏi tin chứng chỉ.",
+                transient = true,
+            )
         } catch (e: IOException) {
             LoginOutcome(
                 "Không kết nối được $base: ${e.message ?: "lỗi mạng"}.",

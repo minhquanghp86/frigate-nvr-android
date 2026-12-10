@@ -14,7 +14,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.5"
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.6"
         vectorDrawables { useSupportLibrary = true }
         ndk {
             // WebRTC chỉ cần ABI của điện thoại — bỏ x86 để APK nhẹ hơn.
@@ -138,6 +138,10 @@ dependencies {
     implementation("io.github.webrtc-sdk:android:137.7151.05")
     // Google Cast: phát live lên TV/Chromecast trong LAN (Frigate API không có endpoint cast).
     implementation("com.google.android.gms:play-services-cast-framework:21.4.0")
+
+    // Android 6/7 không có TLS 1.3, trong khi Frigate (nginx Mozilla "modern") chỉ bật
+    // TLS 1.3 trên cổng 8971 -> không thể kết nối. Conscrypt bundled bổ sung TLS 1.3.
+    implementation("org.conscrypt:conscrypt-android:2.5.2")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 

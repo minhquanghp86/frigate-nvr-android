@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- WebRTC: đặt chế độ âm thanh / loa ngoài khi xem live có tiếng. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Cast/mDNS discovery cần multicast trên WiFi -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />

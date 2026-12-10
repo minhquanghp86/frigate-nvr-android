@@ -55,6 +55,8 @@ fun LoginScreen(repo: FrigateRepository) {
     var showPassword by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var certPrompt by remember { mutableStateOf<FrigateRepository.CertPrompt?>(null) }
+    // Hỏi tin chứng chỉ khi kết nối lỗi TLS (server cert tự ký) mà người dùng chưa bật.
+    var trustPrompt by remember { mutableStateOf(false) }
     val busy by repo.busy.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -168,7 +170,15 @@ fun LoginScreen(repo: FrigateRepository) {
                     if (prompt != null) {
                         certPrompt = prompt
                     } else {
-                        error = repo.signIn(baseUrl, username, password, keepPass, trust)
+                        val err = repo.signIn(baseUrl, username, password, keepPass, trust)
+                        error = err
+                        // Lỗi TLS: server có thể dùng cert tự ký mà người dùng chưa bật.
+                        // Mời tin ngay (TOFU sẽ ghim fingerprint khi kết nối thành công).
+                        if (err != null && !trust &&
+                            err.contains("chứng chỉ", ignoreCase = true)
+                        ) {
+                            trustPrompt = true
+                        }
                     }
                 }
             },
@@ -212,6 +222,34 @@ fun LoginScreen(repo: FrigateRepository) {
         )
     }
 
+    if (trustPrompt) {
+        AlertDialog(
+            onDismissRequest = { trustPrompt = false },
+            title = { Text("Chứng chỉ HTTPS chưa được tin") },
+            text = {
+                Text(
+                    "Không xác minh được chứng chỉ của $baseUrl.\n\n" +
+                        "Nếu đây là Frigate của bạn (thường dùng chứng chỉ tự ký trong LAN), " +
+                        "bấm “Tin và kết nối”. App sẽ ghi nhớ chứng chỉ này và từ chối cert khác.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        trustPrompt = false
+                        trust = true
+                        scope.launch {
+                            error = repo.signIn(baseUrl, username, password, keepPass, true)
+                        }
+                    },
+                ) { Text("Tin và kết nối") }
+            },
+            dismissButton = {
+                TextButton(onClick = { trustPrompt = false }) { Text("Huỷ") }
+            },
+        )
+    }
+
     certPrompt?.let { prompt ->
         AlertDialog(
             onDismissRequest = { certPrompt = null },
@@ -243,9 +281,11 @@ fun LoginScreen(repo: FrigateRepository) {
                 TextButton(
                     onClick = {
                         repo.acceptCertificate(prompt)
+                        // Chấp nhận cert tự ký = bật tin cert cho server này.
+                        trust = true
                         certPrompt = null
                         scope.launch {
-                            error = repo.signIn(baseUrl, username, password, keepPass, trust)
+                            error = repo.signIn(baseUrl, username, password, keepPass, true)
                         }
                     },
                 ) { Text(if (prompt.replacing) "Chấp nhận cert mới" else "Tin và kết nối") }
