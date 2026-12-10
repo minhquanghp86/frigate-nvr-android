@@ -667,11 +667,11 @@ fun CameraLiveScreen(
     val notifySet by repo.notifyCameras.collectAsState()
     val dataVersion by repo.dataVersion.collectAsState()
 
-    var modeName by rememberSaveable { mutableStateOf(LiveMode.AUTO.name) }
+    var modeName by rememberSaveable { mutableStateOf(LiveMode.MJPEG.name) }
     var fps by rememberSaveable { mutableIntStateOf(8) }
     var height by rememberSaveable { mutableIntStateOf(480) }
     var fit by rememberSaveable { mutableStateOf(true) }
-    var muted by rememberSaveable { mutableStateOf(true) }
+    var muted by rememberSaveable { mutableStateOf(false) }
     var showStats by rememberSaveable { mutableStateOf(false) }
     var chromeVisible by rememberSaveable { mutableStateOf(true) }
     var immersive by rememberSaveable { mutableStateOf(false) }
@@ -709,6 +709,10 @@ fun CameraLiveScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var measuredFps by remember { mutableDoubleStateOf(0.0) }
     var webrtcReady by remember(camera) { mutableStateOf(false) }
+    var playerReady by remember(camera) { mutableStateOf(false) }
+    var playerError by remember(camera) { mutableStateOf<String?>(null) }
+    var manualMode by remember(camera) { mutableStateOf(false) }
+    var fallbackStage by remember(camera) { mutableIntStateOf(0) }
     var events by remember(camera) { mutableStateOf<List<FrigateEvent>>(emptyList()) }
     var onEnabled by remember(camera) { mutableStateOf(true) }
     var onDetect by remember(camera) { mutableStateOf(true) }
@@ -731,11 +735,69 @@ fun CameraLiveScreen(
             modeName = LiveMode.AUTO.name
         }
     }
-    // Box Android 6 / mạng chặn UDP: WebRTC không có khung đầu -> tự lùi MJPEG.
-    LaunchedEffect(modeName, webrtcReady, reloadKey) {
-        if (modeName != LiveMode.AUTO.name || webrtcReady) return@LaunchedEffect
-        delay(10_000)
-        if (!webrtcReady) modeName = LiveMode.MJPEG.name
+    LaunchedEffect(modeName, reloadKey) {
+        playerReady = false
+        playerError = null
+    }
+    // Ưu tiên độ trễ thấp: MJPEG → WebRTC → MP4 → HLS. Chọn tay trong dropdown thì không tự đổi.
+    LaunchedEffect(
+        camera, modeName, fallbackStage, manualMode, lanModesAvailable,
+        error, webrtcReady, playerReady, playerError,
+    ) {
+        if (manualMode || fallbackStage >= 4) return@LaunchedEffect
+        when (modeName) {
+            LiveMode.MJPEG.name -> {
+                if (error != null) {
+                    fallbackStage = 1
+                    modeName = LiveMode.WEBRTC.name
+                    return@LaunchedEffect
+                }
+                delay(6_000)
+                if (bitmap == null && error == null) {
+                    fallbackStage = 1
+                    modeName = LiveMode.WEBRTC.name
+                }
+            }
+
+            LiveMode.WEBRTC.name -> {
+                delay(10_000)
+                if (!webrtcReady) {
+                    if (lanModesAvailable) {
+                        fallbackStage = 2
+                        modeName = LiveMode.MP4.name
+                    } else {
+                        fallbackStage = 4
+                        modeName = LiveMode.MJPEG.name
+                    }
+                }
+            }
+
+            LiveMode.MP4.name -> {
+                if (playerError != null) {
+                    fallbackStage = 3
+                    modeName = LiveMode.HLS.name
+                    return@LaunchedEffect
+                }
+                delay(10_000)
+                if (!playerReady) {
+                    fallbackStage = 3
+                    modeName = if (lanModesAvailable) LiveMode.HLS.name else LiveMode.MJPEG.name
+                }
+            }
+
+            LiveMode.HLS.name -> {
+                if (playerError != null) {
+                    fallbackStage = 4
+                    modeName = LiveMode.MJPEG.name
+                    return@LaunchedEffect
+                }
+                delay(10_000)
+                if (!playerReady) {
+                    fallbackStage = 4
+                    modeName = LiveMode.MJPEG.name
+                }
+            }
+        }
     }
 
     fun applyFullscreen(on: Boolean) {
@@ -975,6 +1037,10 @@ fun CameraLiveScreen(
                             url = streamUrl,
                             modifier = Modifier.fillMaxSize(),
                             fit = fit,
+                            muted = muted,
+                            onMutedChange = { muted = it },
+                            onFirstFrame = { playerReady = true },
+                            onPlayerError = { playerError = it },
                         )
                     }
 
@@ -1038,6 +1104,19 @@ fun CameraLiveScreen(
                     )
                 }
 
+                if (mode == LiveMode.MJPEG && !muted) {
+                    Text(
+                        "MJPEG không có âm thanh · nhấn loa để nghe",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .background(Color(0xAA111111), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+
                 if (showStats && bitmap != null && (mode == LiveMode.MJPEG || mode == LiveMode.AUTO)) {
                     Text(
                         buildString {
@@ -1078,6 +1157,19 @@ fun CameraLiveScreen(
                             ).show()
                         } else {
                             showCastDialog = true
+                        }
+                    }
+                    LiveIconButton(
+                        if (muted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                        if (muted) "Bật tiếng" else "Tắt tiếng",
+                    ) {
+                        if (mode == LiveMode.MJPEG) {
+                            // MJPEG không có âm thanh: chuyển WebRTC (độ trễ thấp tiếp theo) để nghe.
+                            muted = false
+                            fallbackStage = 1
+                            modeName = LiveMode.WEBRTC.name
+                        } else {
+                            muted = !muted
                         }
                     }
                     LiveIconButton(Icons.Outlined.PictureInPictureAlt, "Hình trong hình") {
@@ -1274,7 +1366,11 @@ fun CameraLiveScreen(
                             lanModesAvailable || (it != LiveMode.HLS && it != LiveMode.MP4)
                         }
                         .map { it.name to it.label },
-                    onSelect = { modeName = it },
+                    onSelect = {
+                        manualMode = true
+                        fallbackStage = 0
+                        modeName = it
+                    },
                 )
                 if (mode == LiveMode.MJPEG) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

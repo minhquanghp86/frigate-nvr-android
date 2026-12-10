@@ -1128,7 +1128,22 @@ armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minS
 
 **Phát hành**: v2.0.8.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.8**, xem mục 4bb)
+## 4bc. Cập nhật 10/12/2026 — nút tiếng trên live, mặc định MJPEG, fallback theo độ trễ (v2.0.9)
+
+- Thêm **nút loa** trên thanh live (cạnh PiP) để bật/tắt tiếng ngay, không cần mở Cài đặt.
+  Mặc định **bật tiếng** (`muted = false`). Ở MJPEG, nhấn nút loa sẽ chuyển sang WebRTC
+  (luồng có tiếng, độ trễ thấp tiếp theo) và hiện chip “MJPEG không có âm thanh”.
+- `VideoPlayer` nhận `muted` từ màn live (trước đây nút tắt tiếng không điều khiển MP4/HLS),
+  thêm callback `onFirstFrame`/`onPlayerError` để phát hiện luồng chết.
+- **Mặc định live = MJPEG** (độ trễ thấp nhất). Nếu MJPEG lỗi/không có khung sau 6 s →
+  WebRTC; WebRTC không có khung sau 10 s → MP4; MP4 lỗi/không phát sau 10 s → HLS;
+  HLS lỗi thì quay lại MJPEG (ảnh tĩnh). Chọn tay trong dropdown “Luồng” thì tắt tự chuyển.
+- Đã test: mở camera mặc định MJPEG, chip cảnh báo không tiếng, nút loa chuyển WebRTC,
+  fallback MJPEG→WebRTC khi MJPEG lỗi.
+
+**Phát hành**: v2.0.9.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.9**, xem mục 4bc)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.

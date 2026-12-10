@@ -227,6 +227,10 @@ fun VideoPlayer(
     onFullscreen: (() -> Unit)? = null,
     onPosition: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     restartToken: Int = 0,
+    muted: Boolean = false,
+    onMutedChange: ((Boolean) -> Unit)? = null,
+    onFirstFrame: () -> Unit = {},
+    onPlayerError: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = rememberRepo()
@@ -242,7 +246,11 @@ fun VideoPlayer(
     // Lỗi giải mã phần cứng -> thử lại bằng FFmpeg (phần mềm); lỗi mạng -> tự thử lại 1 lần.
     var softwareOnly by remember(url) { mutableStateOf(false) }
     var autoRetried by remember(url) { mutableStateOf(false) }
-    var muted by remember(url) { mutableStateOf(false) }
+    var internalMuted by remember(url) { mutableStateOf(false) }
+    val isMuted = onMutedChange?.let { muted } ?: internalMuted
+    val setMuted: (Boolean) -> Unit = { v ->
+        if (onMutedChange != null) onMutedChange(v) else internalMuted = v
+    }
     val player = remember(url, retry, softwareOnly, restartToken) {
         val ok = repo.okhttp()
         val dataSourceFactory = OkHttpDataSource.Factory(ok)
@@ -299,6 +307,11 @@ fun VideoPlayer(
                         transient -> "Lỗi mạng khi tải video (${e.errorCodeName})."
                         else -> e.errorCodeName
                     }
+                    error?.let { onPlayerError(it) }
+                }
+
+                override fun onRenderedFirstFrame() {
+                    onFirstFrame()
                 }
             })
         }
@@ -332,8 +345,8 @@ fun VideoPlayer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(player, muted) {
-        player.volume = if (muted) 0f else 1f
+    LaunchedEffect(player, isMuted) {
+        player.volume = if (isMuted) 0f else 1f
     }
 
     // Đang phát (hoặc đang tua) thì không cho màn hình tắt.
@@ -495,14 +508,14 @@ fun VideoPlayer(
                 )
                 IconButton(
                     onClick = {
-                        muted = !muted
+                        setMuted(!isMuted)
                         showControls = true
                     },
                     modifier = Modifier.size(30.dp),
                 ) {
                     Icon(
-                        if (muted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
-                        contentDescription = if (muted) "Bật âm thanh" else "Tắt âm thanh",
+                        if (isMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                        contentDescription = if (isMuted) "Bật âm thanh" else "Tắt âm thanh",
                         tint = Color.White,
                         modifier = Modifier.size(19.dp),
                     )

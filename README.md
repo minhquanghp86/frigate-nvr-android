@@ -17,7 +17,7 @@
 
 ## Trạng thái dự án
 
-**Ổn định — v2.0.8** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4; hỗ trợ Android 6+ và TV box.
+**Ổn định — v2.0.9** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4; hỗ trợ Android 6+ và TV box.
 Toolchain: AGP 8.10.1 · Gradle 8.11.1 · Kotlin 2.2.10 · Media3 1.11.1 + NextLib FFmpeg · targetSdk 36.
 Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BAN-GIAO.md).
 
@@ -33,7 +33,9 @@ Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BA
   để xem danh sách sự kiện của camera.
 - Header cố định: logo, trạng thái `N camera · M đang ghi`, chip **Thông báo**, nút **sáng/tối**, tải lại.
 - Live 4 chế độ:
-  - **WebRTC/WHEP** qua proxy có xác thực của Frigate (độ trễ thấp nhất, fps gốc)
+  - **MJPEG mặc định** (độ trễ thấp nhất, không có tiếng). Nếu không phát được, app tự chuyển
+    theo thứ tự độ trễ: **WebRTC/WHEP → MP4 → HLS**. Chọn tay trong “Luồng” thì không tự đổi.
+  - **WebRTC/WHEP** qua proxy có xác thực của Frigate (độ trễ thấp, fps gốc, có tiếng Opus)
   - **MP4** và **HLS** qua go2rtc
   - **MJPEG** (Frigate, chọn fps/độ phân giải, đo fps thực)
 - Thanh điều khiển 1 hàng sát đáy: play · **tua ±5s** · thời gian · seekbar · **tắt tiếng** ·
@@ -46,6 +48,8 @@ Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BA
   chi tiết sự kiện xe có **OCR lại biển số**; trang Camera có thẻ **Biển số** ngay dưới thẻ Khuôn mặt
   (hiển thị cả sự kiện `license_plate` của dedicated LPR).
 - Thời gian **hh:mm:ss** trên thanh phát và timeline; **đồng hồ thời gian thực** trên khung live.
+- Nút **bật/tắt tiếng** ngay trên thanh live (cạnh PiP); mặc định **bật tiếng**. Ở MJPEG (không có tiếng),
+  nhấn nút loa sẽ chuyển sang WebRTC để nghe.
 - Bottom sheet quản trị nhanh: Camera, Phát hiện, Ghi hình, Chụp ảnh.
 - **Cast lên TV/Chromecast**:
   - **Google Cast (LAN)**: Cast SDK + Default Media Receiver, phát HLS go2rtc (cần điện thoại cùng WiFi).
