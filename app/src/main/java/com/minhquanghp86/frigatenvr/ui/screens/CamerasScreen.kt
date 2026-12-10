@@ -202,17 +202,23 @@ fun CamerasScreen(
     }
 
     LaunchedEffect(Unit) {
+        var loop = 0
         while (true) {
             stats = runCatching { repo.statsJson() }.getOrNull()
-            todayCounts = runCatching { repo.eventsToday() }.getOrDefault(emptyMap())
-            val startOfDay = java.time.LocalDate.now()
-                .atStartOfDay(java.time.ZoneId.systemDefault())
-                .toEpochSecond()
-            faceToday = runCatching { repo.faceEvents(after = startOfDay, limit = 60) }
-                .getOrDefault(emptyList())
-            plateToday = runCatching { repo.plateEvents(after = startOfDay, limit = 120) }
-                .getOrDefault(emptyList())
+            // Dữ liệu nặng (sự kiện hôm nay, khuôn mặt, biển số) chỉ làm mới mỗi 64 s
+            // để giảm tải RAM/CPU trên TV box; stats nhẹ vẫn 8 s.
+            if (loop % 8 == 0) {
+                todayCounts = runCatching { repo.eventsToday() }.getOrDefault(emptyMap())
+                val startOfDay = java.time.LocalDate.now()
+                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .toEpochSecond()
+                faceToday = runCatching { repo.faceEvents(after = startOfDay, limit = 60) }
+                    .getOrDefault(emptyList())
+                plateToday = runCatching { repo.plateEvents(after = startOfDay, limit = 120) }
+                    .getOrDefault(emptyList())
+            }
             tick++
+            loop++
             delay(8_000)
         }
     }

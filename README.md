@@ -17,7 +17,7 @@
 
 ## Trạng thái dự án
 
-**Ổn định — v2.0.6** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4; hỗ trợ Android 6+ và TV box.
+**Ổn định — v2.0.7** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4; hỗ trợ Android 6+ và TV box.
 Toolchain: AGP 8.10.1 · Gradle 8.11.1 · Kotlin 2.2.10 · Media3 1.11.1 + NextLib FFmpeg · targetSdk 36.
 Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BAN-GIAO.md).
 
@@ -250,6 +250,7 @@ Phân tích API & lộ trình Play: [`docs/PHAN-TICH-2026-10-29.md`](docs/PHAN-T
 | Không có thông báo | Bật chip **Thông báo**, cấp quyền POST_NOTIFICATIONS, kiểm tra bộ lọc camera/nhãn |
 | Live không có tiếng | **MJPEG không có tiếng**. WebRTC chỉ nhận **Opus** — nếu camera chỉ có AAC/PCMA, thêm nguồn `ffmpeg:<tên>#audio=opus` trong go2rtc (xem mục “Âm thanh live”). Kiểm tra công tắc **Tắt tiếng** (mặc định BẬT) |
 | Đang nhập liệu thì app tự tắt/crash trên TV Android 6/7 | Đã sửa từ v2.0.6 (Compose + accessibility service). Cập nhật APK mới |
+| App giật/crash/OOM trên TV box RAM thấp | Đã sửa từ v2.0.7: bỏ gọi `/api/events/summary` (~10 MB) mỗi 8 giây; dùng `/api/events` 500 mục + cache 60 s + `largeHeap` |
 | Khuôn mặt trống | Bật `face_recognition.enabled` trong Frigate rồi khởi động lại |
 | Nhận diện sai người | Ảnh rõ & đúng người khác → “Thêm/Chuyển sang người khác”; ảnh mờ/người lạ → **Xoá ảnh** khỏi train, bổ sung ảnh tốt. Frigate không có API “không phải người này” |
 | Cấu hình Camera báo lỗi | Cần tài khoản **admin** (API trả 400/403) |

@@ -800,22 +800,39 @@ class FrigateRepository(
     /** Lịch sử stats của server (dùng để nạp sẵn biểu đồ). */
     suspend fun statsHistory(): kotlinx.serialization.json.JsonElement = call { statsHistory(null) }
 
-    /** Số sự kiện hôm nay theo từng camera (dùng /api/events/summary). */
-    suspend fun eventsToday(): Map<String, Int> = runCatching {
-        val element = call { eventsSummary(java.util.TimeZone.getDefault().id) }
-        val rows = element as? kotlinx.serialization.json.JsonArray ?: return emptyMap()
-        val today = java.time.LocalDate.now().toString()
-        val counts = mutableMapOf<String, Int>()
-        rows.mapNotNull { it as? kotlinx.serialization.json.JsonObject }
-            .filter { it.str("day") == today }
-            .forEach { row ->
-                val camera = row.str("camera") ?: return@forEach
-                val count = (row["count"] as? kotlinx.serialization.json.JsonPrimitive)
-                    ?.content?.toIntOrNull() ?: 0
-                counts[camera] = (counts[camera] ?: 0) + count
+    /**
+     * Số sự kiện hôm nay theo từng camera.
+     *
+     * KHÔNG dùng /api/events/summary: endpoint đó trả danh sách sự kiện đầy đủ
+     * (~10 MB với nhiều camera) và không có trường count -> vừa sai vừa OOM trên
+     * box RAM thấp. Dùng /api/events giới hạn 500, không thumbnail, cache 60 giây.
+     */
+    @Volatile
+    private var eventsTodayCache: Pair<Long, Map<String, Int>>? = null
+
+    suspend fun eventsToday(force: Boolean = false): Map<String, Int> {
+        val now = System.currentTimeMillis()
+        eventsTodayCache?.let { (at, value) ->
+            if (!force && now - at < 60_000) return value
+        }
+        return runCatching {
+            val startOfDay = java.time.LocalDate.now()
+                .atStartOfDay(java.time.ZoneId.systemDefault())
+                .toEpochSecond()
+            val list = call {
+                events(
+                    mapOf(
+                        "after" to startOfDay.toString(),
+                        "limit" to "500",
+                        "include_thumbnails" to "0",
+                    ),
+                )
             }
-        counts
-    }.getOrDefault(emptyMap())
+            val counts = list.groupingBy { it.camera }.eachCount()
+            eventsTodayCache = System.currentTimeMillis() to counts
+            counts
+        }.getOrDefault(emptyMap())
+    }
 
     suspend fun users(): List<FrigateUser> = runCatching { call { users() } }
         .getOrDefault(emptyList())

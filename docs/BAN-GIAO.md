@@ -1095,7 +1095,28 @@ armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minS
 
 **Phát hành**: v2.0.6.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.6**, xem mục 4az)
+## 4ba. Cập nhật 10/12/2026 — OOM/ANR trên TV box do /api/events/summary (v2.0.7)
+
+**Hiện tượng**: release v2.0.6 mở app bị đen/ANR ~13 s; đôi lúc crash
+`java.lang.OutOfMemoryError` trong `kotlinx.serialization` (log của bản debug, PID 7202).
+
+**Nguyên nhân**
+- `CamerasScreen` vòng lặp 8 giây gọi `repo.eventsToday()`; hàm này gọi
+  `GET /api/events/summary` và parse toàn bộ thành `JsonElement`.
+- Endpoint `/api/events/summary` thực tế trả **danh sách sự kiện đầy đủ** (kèm `data.path_data`,
+  `snapshot_*`…), với demo đã ~10,7 MB; Frigate thật còn lớn hơn. Code lại tìm `day`/`count`
+  (không tồn tại) nên kết quả luôn rỗng — tải nặng vô ích.
+- Parse 10 MB trên box 1,8 GB + lặp mỗi 8 giây → OOM/ANR.
+
+**Sửa**
+- `eventsToday()` dùng `GET /api/events?after=<đầu ngày>&limit=500&include_thumbnails=0`,
+  đếm theo `camera`, cache 60 giây.
+- Vòng lặp Camera: stats 8 giây; sự kiện hôm nay + khuôn mặt + biển số chỉ làm mới mỗi 64 giây.
+- Thêm `android:largeHeap="true"`.
+
+**Phát hành**: v2.0.7.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.7**, xem mục 4ba)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.
