@@ -5,7 +5,8 @@
 
 - Ngôn ngữ: **Kotlin** · Giao diện **Jetpack Compose (Material 3)** theo phong cách iOS
 - **Giao diện sáng/tối** (chuyển nhanh trên tab Camera, có lưu lựa chọn)
-- `minSdk 26` · `compileSdk/targetSdk 36` (Android 16 — đáp ứng yêu cầu Google Play từ 31/08/2026)
+- `minSdk 23` (Android 6+) · `compileSdk/targetSdk 36` (Android 16 — đáp ứng yêu cầu Google Play từ 31/08/2026)
+- Chạy được trên **TV box Android 6+** (có LEANBACK_LAUNCHER; giao diện điện thoại, điều khiển bằng remote ở mức cơ bản)
 - Giải mã **FFmpeg phần mềm** (NextLib) cho camera H.265/HEVC; APK ~51,7 MB, AAB ~33,8 MB
 - Tự build **APK + AAB** bằng GitHub Actions; mỗi tag `v*` tạo GitHub Release
 
@@ -16,7 +17,7 @@
 
 ## Trạng thái dự án
 
-**Ổn định — v2.0.4** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4.
+**Ổn định — v2.0.5** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4; hỗ trợ Android 6+ và TV box.
 Toolchain: AGP 8.10.1 · Gradle 8.11.1 · Kotlin 2.2.10 · Media3 1.11.1 + NextLib FFmpeg · targetSdk 36.
 Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BAN-GIAO.md).
 

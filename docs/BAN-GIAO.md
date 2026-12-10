@@ -1021,7 +1021,34 @@ nhập mật khẩu — nên đây là lỗi trải nghiệm chứ không phải
 
 **Phát hành**: v2.0.4.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.4**, xem mục 4ax)
+## 4ay. Cập nhật 10/12/2026 — hỗ trợ Android 6/7 + TV box (v2.0.5)
+
+**Bối cảnh**: người dùng muốn cài FriCam lên TV box TX5 (`192.168.10.218`, Android 6.0.1/API 23,
+armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minSdk 26`.
+
+**Thay đổi**
+- `minSdk 26 → 23`; bật **core library desugaring** (`desugar_jdk_libs 2.0.4`) vì `java.time` chỉ có từ API 26.
+- Guard `Notify.ensureChannels` bằng `SDK_INT >= 26` (tạo `NotificationChannel` trên Android 6 sẽ crash).
+- Manifest: thêm `LEANBACK_LAUNCHER`, `uses-feature touchscreen/leanback required=false`, banner TV 320×180;
+  thêm icon launcher PNG cho API < 26 (trước chỉ có adaptive icon `mipmap-anydpi-v26`).
+- Bổ sung **ISRG Root X1** (Let Encrypt) vào trust mặc định trong `FrigateNet` — Android 6/7 thiếu root này
+  nên trước đây không mở được server HTTPS công khai (vd `demo.frigate.video` → "Trust anchor ... not found").
+  Chỉ ghép thêm root công khai, hostname vẫn kiểm tra bình thường.
+- **Fix crash**: chọn HLS/MP4 với server công khai ném `FrigateApiException` ngay trong composition
+  (`go2rtcBase`) → app bị FATAL. Nay `streamUrl` được `runCatching`, hiện thông báo
+  "HLS/MP4 cần go2rtc trong LAN" thay vì crash.
+
+**Kết quả test trên TX5** (APK debug, server demo)
+- Cài + mở app OK; đăng nhập demo OK; tab Camera (2 camera, snapshot, stats) OK.
+- Tab Sự kiện: 50 sự kiện + thumbnail; mở sự kiện phát clip H.264 bằng **decoder phần cứng Amlogic** OK.
+- Live **MJPEG** OK (~5 fps); **WebRTC** WHEP kết nối nhưng 0 frame trên box/đường mạng này (ghi nhận hạn chế).
+- HLS/MP4: chỉ dùng trong LAN (:1984); giờ báo lỗi rõ ràng, không crash.
+- D-pad: focus nav/danh sách/nút hoạt động; nhập liệu dùng bàn phím ảo của TV (không tiện bằng điện thoại).
+- UI vẫn là giao diện điện thoại; timeline kéo seek bằng remote chưa tối ưu.
+
+**Phát hành**: v2.0.5.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.5**, xem mục 4ay)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.
