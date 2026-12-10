@@ -987,7 +987,41 @@ Thiết kế mới (`TimelineScreen`):
 - Giữ nút nâng cao **Cài đặt → Kết nối → Xoá chứng chỉ đã tin** cho trường hợp cert lạ.
 - Test: compile + `testReleaseUnitTest` pass; phát hành **v2.0.3**.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.3**, xem mục 4aw)
+## 4ax. Cập nhật 10/12/2026 — token Frigate hết hạn 24 giờ gây “Phiên đăng nhập hết hạn” (v2.0.4)
+
+**Hiện tượng người dùng báo**: sau khoảng một ngày không mở app, vào lại tab Camera thấy dòng đỏ
+“Phiên đăng nhập hết hạn — đăng nhập lại.” kèm nút tải lại. Bấm tải lại thì dùng được ngay, không phải
+nhập mật khẩu — nên đây là lỗi trải nghiệm chứ không phải mất phiên thật.
+
+**Nguyên nhân** (đối chiếu source Frigate 0.18.4 `frigate/api/auth.py` + log nginx của add-on):
+- `auth.session_length` mặc định **86400 s (24 giờ)**, `auth.refresh_time` 1800 s.
+- JWT **chỉ được gia hạn khi `jwt_source == "cookie"`** (cookie `frigate_token`). App gửi
+  `Authorization: Bearer` nên token không bao giờ được gia hạn → hết hạn cứng sau 24 giờ kể từ lần
+  đăng nhập cuối.
+- Code cũ: mọi request 401 gọi `handleUnauthorized()` (đăng nhập lại ngầm, chạy **song song**) *và*
+  ném `FrigateApiException` lên UI ngay; không chạy lại request. Vì vậy đăng nhập lại thành công
+  nhưng màn hình vẫn đỏ cho tới khi người dùng bấm tải lại.
+- Bằng chứng: log Frigate `10/12/2026 15:54:41` (đúng lúc ảnh chụp lỗi) — 5 request `GET /api/*`
+  trả 401 liên tiếp, `15:54:42 POST /api/login` 200, sau đó 2 request vẫn 401 vì đã gửi bằng token cũ.
+  Lần đăng nhập trước là `09/12 09:03` (>24 giờ).
+
+**Sửa** (`data/FrigateRepository.kt`, `data/Network.kt`):
+- `call()`: gặp 401 → `reauthenticate()` → nếu có token mới thì **chạy lại đúng lệnh** một lần rồi mới
+  trả kết quả; UI không còn nhận lỗi 401 oan.
+- `reauthenticate()` dùng `Mutex` single-flight: nhiều request cùng 401 chỉ `POST /api/login` một lần,
+  các request còn lại thấy token đã đổi nên chạy lại ngay.
+- `LoginOutcome.transient` (lỗi mạng / HTTP 5xx): giữ phiên cũ, không xoá token, không bắt nhập lại mật
+  khẩu; UI nhận thông báo “chưa kết nối được để đăng nhập lại”.
+- Bỏ callback `onUnauthorized` khỏi `AuthInterceptor` — chỉ còn một chỗ xử lý 401, tránh đăng nhập lại
+  chồng chéo.
+- Không có mật khẩu đã lưu hoặc sai mật khẩu → vẫn chuyển về màn đăng nhập như cũ.
+
+**Test**: `compileDebugKotlin` pass; `testDebugUnitTest`/`assembleRelease` do GitHub Actions chạy
+(sự cố 10/12 làm LXC `.126` quá tải I/O nên không build nặng trên máy local nữa).
+
+**Phát hành**: v2.0.4.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.4**, xem mục 4ax)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.

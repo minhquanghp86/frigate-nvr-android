@@ -307,18 +307,18 @@ interface FrigateApi {
     suspend fun stats(): ResponseBody
 }
 
+/**
+ * Gắn JWT vào mọi request. KHÔNG xử lý 401 ở đây: việc đăng nhập lại và chạy lại
+ * đúng lệnh do FrigateRepository.call() đảm nhiệm (có khoá single-flight), nhờ vậy
+ * một lần token hết hạn không làm lỗi bắn lên giao diện khi vẫn tự khôi phục được.
+ */
 class AuthInterceptor(
     private val tokenProvider: () -> String?,
-    private val onUnauthorized: () -> Unit,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val original = chain.request()
-        val builder = original.newBuilder()
+        val builder = chain.request().newBuilder()
         tokenProvider()?.let { builder.header("Authorization", it) }
-        original.headers["X-Frigate-Client"]?.let { } // giữ nguyên header nếu có
-        val response = chain.proceed(builder.build())
-        if (response.code == 401) onUnauthorized()
-        return response
+        return chain.proceed(builder.build())
     }
 }
 
@@ -525,14 +525,13 @@ object FrigateNet {
     fun client(
         config: NetConfig,
         tokenProvider: () -> String?,
-        onUnauthorized: () -> Unit,
     ): OkHttpClient {
         requireHttpsForPublicHost(config.baseUrl)
         val builder = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor(AuthInterceptor(tokenProvider, onUnauthorized))
+            .addInterceptor(AuthInterceptor(tokenProvider))
 
         if (config.trustSelfSigned) {
             // Tập pin dùng chung cho trust manager + hostname verifier trong cùng

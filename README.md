@@ -16,7 +16,7 @@
 
 ## Trạng thái dự án
 
-**Ổn định — v2.0.1** (07/11/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.2.
+**Ổn định — v2.0.4** (10/12/2026). CI build APK + AAB xanh; dùng với Frigate 0.18.4.
 Toolchain: AGP 8.10.1 · Gradle 8.11.1 · Kotlin 2.2.10 · Media3 1.11.1 + NextLib FFmpeg · targetSdk 36.
 Hướng dẫn bàn giao & lịch sử thay đổi: [`docs/BAN-GIAO.md`](docs/BAN-GIAO.md).
 
@@ -243,6 +243,7 @@ Phân tích API & lộ trình Play: [`docs/PHAN-TICH-2026-10-29.md`](docs/PHAN-T
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Không đăng nhập được | Kiểm tra port 8971, bật “Tin chứng chỉ tự ký”, tài khoản ≥ 12 ký tự |
+| Mở app sau ~1 ngày báo “Phiên đăng nhập hết hạn” | Đã sửa từ v2.0.4: app tự đăng nhập lại ngầm rồi chạy lại lệnh. Kiểm tra “Nhớ mật khẩu” đang bật |
 | Live tải chậm / đen | Ưu tiên WebRTC; kiểm tra go2rtc URL trong Cài đặt nếu dùng MP4/HLS |
 | “Không phát được video” ở Xem lại | Chọn khung giờ có dải ghi hình; app chặn tua vượt thời điểm hiện tại |
 | Không có thông báo | Bật chip **Thông báo**, cấp quyền POST_NOTIFICATIONS, kiểm tra bộ lọc camera/nhãn |

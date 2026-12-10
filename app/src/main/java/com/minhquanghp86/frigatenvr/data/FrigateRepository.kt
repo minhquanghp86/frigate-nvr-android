@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -81,7 +82,8 @@ class FrigateRepository(
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
-    private val reauthInFlight = AtomicBoolean(false)
+    /** Khoá single-flight: nhiều request cùng 401 chỉ đăng nhập lại một lần. */
+    private val reauthMutex = Mutex()
 
     @Volatile
     private var client: OkHttpClient? = null
@@ -264,6 +266,9 @@ class FrigateRepository(
 
     // ---------------------------------------------------------------- đăng nhập
 
+    /** Kết quả một lần đăng nhập; [error] = null nghĩa là thành công. */
+    private class LoginOutcome(val error: String? = null, val transient: Boolean = false)
+
     /**
      * Đăng nhập Frigate: POST /api/login rồi lấy JWT từ Set-Cookie (body rỗng).
      * Trả về null nếu thành công, ngược lại là thông báo lỗi tiếng Việt.
@@ -274,13 +279,22 @@ class FrigateRepository(
         password: String,
         remember: Boolean,
         trustSelfSigned: Boolean,
-    ): String? = withContext(Dispatchers.IO) {
+    ): String? =
+        authenticate(baseUrlRaw, username, password, remember, trustSelfSigned).error
+
+    private suspend fun authenticate(
+        baseUrlRaw: String,
+        username: String,
+        password: String,
+        remember: Boolean,
+        trustSelfSigned: Boolean,
+    ): LoginOutcome = withContext(Dispatchers.IO) {
         val base = FrigateNet.normalizeBaseUrl(baseUrlRaw)
-        if (base.isBlank()) return@withContext "Chưa nhập địa chỉ server Frigate."
+        if (base.isBlank()) return@withContext LoginOutcome("Chưa nhập địa chỉ server Frigate.")
 
         _busy.value = true
         try {
-            val client = FrigateNet.client(netConfigFor(base, null, trustSelfSigned), { null }, {})
+            val client = FrigateNet.client(netConfigFor(base, null, trustSelfSigned)) { null }
             val body = Json.encodeToString(LoginRequest(username.trim(), password))
                 .toRequestBody("application/json".toMediaType())
             val request = Request.Builder().url("$base/api/login").post(body).build()
@@ -292,7 +306,7 @@ class FrigateRepository(
 
             when {
                 code == 401 || (code == 403) ->
-                    "Sai tài khoản hoặc mật khẩu (Frigate trả ${code})."
+                    LoginOutcome("Sai tài khoản hoặc mật khẩu (Frigate trả ${code}).")
 
                 code == 404 && text.contains("Authentication is disabled", ignoreCase = true) -> {
                     // Frigate tắt xác thực -> dùng ẩn danh (port 5000 hoặc auth.enabled=false)
@@ -308,17 +322,21 @@ class FrigateRepository(
                     )
                     persist(session)
                     _state.value = SessionState.Ready(session)
-                    null
+                    LoginOutcome()
                 }
 
-                !resp2xx(code) -> "Server trả lỗi HTTP $code khi đăng nhập."
+                !resp2xx(code) -> LoginOutcome(
+                    "Server trả lỗi HTTP $code khi đăng nhập.",
+                    transient = code >= 500,
+                )
 
-                token == null ->
-                    "Đăng nhập thành công nhưng không lấy được JWT — kiểm tra lại địa chỉ server."
+                token == null -> LoginOutcome(
+                    "Đăng nhập thành công nhưng không lấy được JWT — kiểm tra lại địa chỉ server.",
+                )
 
                 else -> {
                     val cfg = netConfigFor(base, token, trustSelfSigned)
-                    val api = FrigateNet.api(FrigateNet.client(cfg, { token }, {}), base)
+                    val api = FrigateNet.api(FrigateNet.client(cfg) { token }, base)
                     val profile = runCatching { api.profile().body() }.getOrNull()
                     val session = ServerSession(
                         baseUrl = base,
@@ -333,13 +351,19 @@ class FrigateRepository(
                     )
                     persist(session)
                     _state.value = SessionState.Ready(session)
-                    null
+                    LoginOutcome()
                 }
             }
         } catch (e: IOException) {
-            "Không kết nối được $base: ${e.message ?: "lỗi mạng"}."
+            LoginOutcome(
+                "Không kết nối được $base: ${e.message ?: "lỗi mạng"}.",
+                transient = true,
+            )
         } catch (e: Exception) {
-            "Lỗi đăng nhập: ${e.message ?: e.javaClass.simpleName}"
+            LoginOutcome(
+                "Lỗi đăng nhập: ${e.message ?: e.javaClass.simpleName}",
+                transient = true,
+            )
         } finally {
             _busy.value = false
         }
@@ -417,7 +441,7 @@ class FrigateRepository(
         val cfg = netConfigFor(session.baseUrl, session.authHeader, session.trustSelfSigned)
         val key = "$cfg|${secureStorage.getAcceptedCertFingerprints().sorted()}"
         if (client != null && clientKey == key) return client!!
-        val built = FrigateNet.client(cfg, { current?.authHeader }, ::handleUnauthorized)
+        val built = FrigateNet.client(cfg) { current?.authHeader }
         client = built
         clientKey = key
         return built
@@ -512,26 +536,71 @@ class FrigateRepository(
         return " — " + (message?.takeIf { it.isNotBlank() } ?: compact.take(240))
     }
 
-    /** Chạy một lệnh API với phiên hiện tại; lỗi 401 -> yêu cầu đăng nhập lại. */
+    /** Kết quả một lần thử đăng nhập lại ngầm khi token hết hạn. */
+    private enum class Reauth {
+        /** Đã có token mới — chạy lại lệnh được. */
+        Renewed,
+
+        /** Không thể tự đăng nhập nữa — đã chuyển về màn hình đăng nhập. */
+        NeedLogin,
+
+        /** Lỗi mạng/tạm thời — giữ nguyên phiên cũ, chưa đăng xuất người dùng. */
+        Transient,
+    }
+
+    /** Dịch HttpException sang thông báo tiếng Việt cho người dùng. */
+    private fun httpError(e: HttpException): FrigateApiException {
+        val detail = errorDetail(e)
+        return when (e.code()) {
+            401 -> FrigateApiException("Phiên đăng nhập hết hạn — đăng nhập lại.")
+            403 -> FrigateApiException(
+                "Tài khoản không có quyền trên camera này (403).$detail",
+            )
+            404 -> FrigateApiException("Không tìm thấy dữ liệu (404).$detail")
+            400 -> FrigateApiException("Yêu cầu không hợp lệ (400).$detail")
+            422 -> FrigateApiException("Server từ chối tham số (422).$detail")
+            else -> FrigateApiException("Server trả lỗi HTTP ${e.code()}.$detail")
+        }
+    }
+
+    /**
+     * Chạy một lệnh API với phiên hiện tại. Nếu token đã hết hạn (401) thì đăng nhập
+     * lại ngầm rồi chạy lại đúng lệnh đó — người dùng không thấy màn hình lỗi
+     * "Phiên đăng nhập hết hạn" oan uổng chỉ vì mở app sau một thời gian dài.
+     */
     suspend fun <T> call(block: suspend FrigateApi.() -> T): T {
         val session = current ?: throw FrigateApiException("Chưa đăng nhập server Frigate.")
-        return try {
-            apiFor(session).block()
+        try {
+            return apiFor(session).block()
         } catch (e: HttpException) {
-            val detail = errorDetail(e)
-            when (e.code()) {
-                401 -> {
-                    handleUnauthorized()
-                    throw FrigateApiException("Phiên đăng nhập hết hạn — đăng nhập lại.")
+            if (e.code() == 401) {
+                when (reauthenticate(session.token)) {
+                    Reauth.Renewed -> {
+                        val renewed = current
+                        if (renewed != null) {
+                            try {
+                                return apiFor(renewed).block()
+                            } catch (retry: HttpException) {
+                                throw httpError(retry)
+                            } catch (retry: FrigateApiException) {
+                                throw retry
+                            } catch (retry: Exception) {
+                                throw FrigateApiException(
+                                    retry.message ?: "Lỗi kết nối tới Frigate.",
+                                )
+                            }
+                        }
+                    }
+
+                    Reauth.Transient -> throw FrigateApiException(
+                        "Phiên đăng nhập đã hết hạn nhưng chưa kết nối được tới Frigate " +
+                            "để đăng nhập lại. Kiểm tra mạng rồi thử lại.",
+                    )
+
+                    Reauth.NeedLogin -> Unit
                 }
-                403 -> throw FrigateApiException(
-                    "Tài khoản không có quyền trên camera này (403).$detail",
-                )
-                404 -> throw FrigateApiException("Không tìm thấy dữ liệu (404).$detail")
-                400 -> throw FrigateApiException("Yêu cầu không hợp lệ (400).$detail")
-                422 -> throw FrigateApiException("Server từ chối tham số (422).$detail")
-                else -> throw FrigateApiException("Server trả lỗi HTTP ${e.code()}.$detail")
             }
+            throw httpError(e)
         } catch (e: FrigateApiException) {
             throw e
         } catch (e: Exception) {
@@ -540,36 +609,48 @@ class FrigateRepository(
     }
 
     /**
-     * Token không còn hợp lệ (401): nếu có mật khẩu đã lưu -> đăng nhập lại âm thầm,
-     * ngược lại chuyển về màn hình đăng nhập.
+     * Token không còn hợp lệ (401): đăng nhập lại âm thầm bằng mật khẩu đã lưu.
+     *
+     * - Single-flight bằng [reauthMutex]: khi mở app, nhiều request có thể cùng nhận
+     *   401 nhưng chỉ một lần POST /api/login; các request còn lại thấy token đã đổi
+     *   nên chạy lại ngay.
+     * - [Reauth.Transient] giữ nguyên phiên để lần sau thử lại, không xoá token.
+     *
+     * Vì sao cần: Frigate chỉ tự gia hạn JWT khi token đi qua cookie (`frigate_token`).
+     * App gửi header Authorization nên token hết hạn cứng sau `auth.session_length`
+     * (mặc định 24 giờ). Trước đây request lỗi 401 bị đẩy thẳng lên UI, còn việc đăng
+     * nhập lại diễn ra song song nên phải bấm "tải lại" mới xem được.
      */
-    private fun handleUnauthorized() {
-        val session = current ?: return
-        if (session.authDisabled) return
-        if (!reauthInFlight.compareAndSet(false, true)) return
+    private suspend fun reauthenticate(failedToken: String?): Reauth {
+        val quick = current
+        if (quick != null && quick.loggedIn && quick.token != failedToken) return Reauth.Renewed
 
-        scope.launch {
-            try {
-                if (session.rememberPassword && session.password.isNotBlank()) {
-                    val err = signIn(
-                        session.baseUrl,
-                        session.username,
-                        session.password,
-                        true,
-                        session.trustSelfSigned,
-                    )
-                    if (err == null) {
-                        _notice.value = "Đã tự động đăng nhập lại."
-                        return@launch
-                    }
+        return reauthMutex.withLock {
+            val session = current ?: return@withLock Reauth.NeedLogin
+            if (session.authDisabled) return@withLock Reauth.Renewed
+            if (session.loggedIn && session.token != failedToken) return@withLock Reauth.Renewed
+
+            if (session.rememberPassword && session.password.isNotBlank()) {
+                val outcome = authenticate(
+                    session.baseUrl,
+                    session.username,
+                    session.password,
+                    true,
+                    session.trustSelfSigned,
+                )
+                if (outcome.error == null) {
+                    _notice.value = "Đã tự động đăng nhập lại."
+                    return@withLock Reauth.Renewed
                 }
-                val cleared = session.copy(token = null)
-                persist(cleared)
-                _state.value = SessionState.Anonymous
-                _notice.value = "Phiên đăng nhập hết hạn — vui lòng đăng nhập lại."
-            } finally {
-                reauthInFlight.set(false)
+                // Lỗi mạng: giữ token cũ để lần sau thử lại, không bắt nhập mật khẩu.
+                if (outcome.transient) return@withLock Reauth.Transient
             }
+
+            val cleared = session.copy(token = null)
+            persist(cleared)
+            _state.value = SessionState.Anonymous
+            _notice.value = "Phiên đăng nhập hết hạn — vui lòng đăng nhập lại."
+            Reauth.NeedLogin
         }
     }
 
