@@ -1,5 +1,6 @@
 package com.minhquanghp86.frigatenvr.ui.screens
 
+import com.minhquanghp86.frigatenvr.ui.rememberIsTv
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -195,7 +196,11 @@ fun FacePersonScreen(
             }
 
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(110.dp),
+                columns = if (rememberIsTv()) {
+                    GridCells.Fixed(4)
+                } else {
+                    GridCells.Adaptive(110.dp)
+                },
                 contentPadding = PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

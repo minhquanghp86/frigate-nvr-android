@@ -1,5 +1,7 @@
 package com.minhquanghp86.frigatenvr.ui.screens
 
+import com.minhquanghp86.frigatenvr.ui.tvFocusRing
+import com.minhquanghp86.frigatenvr.ui.rememberIsTv
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -267,7 +269,11 @@ fun CamerasScreen(
                 }
 
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 158.dp),
+                    columns = if (rememberIsTv()) {
+                        GridCells.Fixed(3)
+                    } else {
+                        GridCells.Adaptive(minSize = 158.dp)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -516,6 +522,7 @@ private fun CameraCard(
     val repo = rememberRepo()
     Column(
         Modifier
+            .tvFocusRing(RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .background(IOSCard)
             .clickable(onClick = onClick),

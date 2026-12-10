@@ -29,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -71,6 +74,12 @@ fun AppRoot() {
     val repo = app.container.repository
     val state by repo.state.collectAsState()
     val notice by repo.notice.collectAsState()
+    // TV: chữ to hơn cho khoảng cách xem xa; điện thoại giữ nguyên.
+    val isTv = com.minhquanghp86.frigatenvr.ui.rememberIsTv()
+    val baseDensity = LocalDensity.current
+    val tvDensity = remember(baseDensity, isTv) {
+        if (isTv) Density(baseDensity.density, baseDensity.fontScale * 1.15f) else baseDensity
+    }
     val notifyEnabled by repo.notifyEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -89,6 +98,7 @@ fun AppRoot() {
         }
     }
 
+    CompositionLocalProvider(LocalDensity provides tvDensity) {
     Box(Modifier.fillMaxSize()) {
         when (val s = state) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -104,6 +114,7 @@ fun AppRoot() {
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
     }
 
     LaunchedEffect(notice) {

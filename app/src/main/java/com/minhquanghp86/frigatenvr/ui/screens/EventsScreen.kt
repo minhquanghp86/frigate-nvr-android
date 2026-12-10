@@ -1,5 +1,7 @@
 package com.minhquanghp86.frigatenvr.ui.screens
 
+import com.minhquanghp86.frigatenvr.ui.tvFocusRing
+import com.minhquanghp86.frigatenvr.ui.rememberIsTv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -239,7 +241,11 @@ fun EventsScreen(
 
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    columns = if (rememberIsTv()) {
+                        GridCells.Fixed(4)
+                    } else {
+                        GridCells.Adaptive(minSize = 150.dp)
+                    },
                     state = gridState,
                     contentPadding = PaddingValues(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -303,6 +309,9 @@ private fun EventCard(event: FrigateEvent, onClick: () -> Unit) {
     val repo = rememberRepo()
     Card(
         onClick = onClick,
+        modifier = Modifier.tvFocusRing(
+            RoundedCornerShape(10.dp),
+        ),
         colors = CardDefaults.cardColors(containerColor = IOSCard),
         shape = RoundedCornerShape(10.dp),
     ) {
