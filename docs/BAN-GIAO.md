@@ -1143,7 +1143,28 @@ armeabi-v7a, 1,8 GB RAM). Bản v2.0.4 báo `INSTALL_FAILED_OLDER_SDK` vì `minS
 
 **Phát hành**: v2.0.9.
 
-## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.0.9**, xem mục 4bc)
+## 4bd. Cập nhật 11/12/2026 — bật Opus cho go2rtc + giảm độ trễ MJPEG (v2.1.0)
+
+### 4bd.1 Âm thanh: đã cấu hình Opus trên Frigate của người dùng (được phép)
+- Thêm nguồn `ffmpeg:<stream>#audio=opus` cho `dahua1`, `dahua2`, `ezviz`, `yoosee`;
+  giữ nguyên nguồn gốc (AAC) cho HLS/MP4. Sao lưu: `/config/config.yaml.bak-20261211-opus`.
+- Đã restart add-on Frigate; kiểm chứng bằng client WHEP thật:
+  `dahua1` 421 frame audio, `ezviz` 421, `dahua2` 425, `yoosee` 62 (8 kHz) — không còn `a=inactive`.
+- HLS vẫn AAC (`mp4a.40.2`); CPU Frigate ~50% (trước ~45%); ffmpeg opus chỉ chạy khi có consumer WebRTC.
+- `p4_panel` vẫn không có audio (nguồn Darboard chỉ đẩy video) — không phải lỗi app.
+- Lưu ý: MJPEG vẫn không có tiếng. Muốn nghe phải ở WebRTC (nút loa trên thanh live).
+
+### 4bd.2 Độ trễ MJPEG: bỏ backlog trong `MjpegSource`
+- Trước: đọc socket, quét từng byte, ghi từng byte vào `ByteArrayOutputStream`, **giải mã mọi khung**,
+  rồi `conflate()` ở tầng Bitmap → khung cũ vẫn bị giải mã; TV box không theo kịp 8 fps → backlog,
+  đo được ~9 s trên TX5 (đồng hồ app 21:31:01 vs timestamp camera 21:30:52).
+- Sau: tách JPEG trên buffer lớn (không ghi từng byte), phát `ByteArray` qua `conflate()` **trước khi**
+  giải mã; chỉ giải mã khung mới nhất trên `Dispatchers.Default`, dùng `RGB_565`.
+- Kỳ vọng: độ trễ TV về mức phía Frigate (~1–2 s). Cần đo lại trên TV/điện thoại.
+
+**Phát hành**: v2.1.0.
+
+## 5. Bàn giao v1.1.3 (31/10/2026) — mốc lịch sử (bản ổn định hiện tại: **v2.1.0**, xem mục 4bd)
 
 ### 5.1 Trạng thái
 - Mốc v1.1.3 (APK + AAB), CI xanh, build local xanh. Bản ổn định hiện tại: **v2.0.1**.

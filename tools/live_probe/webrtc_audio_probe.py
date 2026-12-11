@@ -59,7 +59,8 @@ async def test(src: str):
 async def main():
     await test("dahua1")
     await test("ezviz")
-    await test("p4_panel")
+    await test("yoosee")
+    await test("dahua2")
 
 
 asyncio.run(main())
