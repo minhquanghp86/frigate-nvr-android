@@ -1,7 +1,30 @@
 # Bàn giao cho agent — Âm thanh live & độ trễ live (FriCam)
 
 - Ngày: 11/12/2026
-- Trạng thái: **chỉ điều tra + lập kế hoạch. Chưa sửa code app, chưa sửa cấu hình Frigate.**
+- Trạng thái: **đã thực hiện giai đoạn A (go2rtc Opus) và B (code giảm độ trễ v2.1.0).**
+  Đang chờ đo lại trên TV (ADB box offline sau khi máy chủ restart) và trên điện thoại.
+
+### 0. Việc đã làm ngày 11/12/2026 (sau khi người dùng cho phép)
+
+**A. Âm thanh — ĐÃ sửa trên Frigate**
+- Thêm nguồn `ffmpeg:<stream>#audio=opus` cho `dahua1`, `dahua2`, `ezviz`, `yoosee` trong
+  `/config/config.yaml` (giữ nguồn gốc AAC cho HLS/MP4). Sao lưu: `/config/config.yaml.bak-20261211-opus`.
+- Restart add-on Frigate. Kiểm chứng bằng WHEP thật: `dahua1` 421 frame audio, `ezviz` 421,
+  `dahua2` 425, `yoosee` 62 (8 kHz); không còn `a=inactive`. HLS vẫn `mp4a.40.2` (AAC).
+  CPU Frigate ~50% (trước ~45%); ffmpeg Opus chỉ chạy khi có consumer WebRTC.
+- `p4_panel` vẫn không có audio (nguồn Darboard chỉ có video).
+
+**B. Độ trễ — ĐÃ sửa code (v2.1.0)**
+- `MjpegSource`: tách JPEG trên buffer lớn (không ghi từng byte), phát `ByteArray` qua `conflate()`
+  **trước khi giải mã**, chỉ giải mã khung mới nhất trên `Dispatchers.Default`, dùng `RGB_565`.
+- Đã build xanh, CI xanh, phát hành v2.1.0 và cài lên TV (versionName 2.1.0).
+- **Chưa đo lại được** vì ADB TV `offline` sau khi máy chủ restart. Cần: đánh thức TV / bật lại
+  ADB debugging, rồi chụp màn hình so đồng hồ app với timestamp camera.
+- Phát hiện thêm khi test: sheet cài đặt camera trên TV **không cuộn được** nên mục “Tắt tiếng”
+  (cuối sheet) bị cắt — nên thêm `verticalScroll` vào Column của sheet ở bản sau. Chip
+  “MJPEG không có âm thanh” nằm góc dưới-trái che timestamp camera → có thể dời lên góc trên-trái.
+
+**Chưa làm**: đo trên điện thoại; quyết định mặc định MJPEG vs WebRTC sau khi có số đo.
 - Bản đang chạy trên TV: `com.minhquanghp86.frigatenvr` **v2.0.9** (release, tag `v2.0.9`, HEAD `91dcdba`).
 - Repo: `/root/work/frigate-android` trên LXC `192.168.10.126` (remote `minhquanghp86/frigate-nvr-android`).
   Bản làm việc tương đương: `/root/tvbuild/frigate-android` (cùng commit `91dcdba`, có thêm `tools/live_probe/`).
